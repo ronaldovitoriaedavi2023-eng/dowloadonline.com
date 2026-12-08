@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factura MTA - preparando o download</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#eef1f5;color:#20242c;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.wrap{width:100%;max-width:620px;padding:22px}
+.logos{background:#fff;border:1px solid #dde2ea;border-radius:6px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.logos img{display:block}
+.card{background:#fff;border:1px solid #dde2ea;border-radius:6px;padding:22px;box-shadow:0 1px 3px rgba(16,24,40,.07);text-align:center}
+h1{font-size:19px;color:#1351b4;margin:0 0 4px}
+.sub{font-size:13px;color:#5c6470;margin:0 0 16px}
+.resumo{border:1px solid #dde2ea;border-left:3px solid #1351b4;border-radius:4px;background:#fbfcfe;padding:10px 12px;text-align:left;font-size:12.5px;color:#3a4250;margin-bottom:20px}
+.resumo b{color:#20242c}
+.resumo div{margin:2px 0}
+.resumo .mono{font-family:Consolas,Menlo,monospace;letter-spacing:.4px;font-size:11.5px}
+.gauge{display:flex;justify-content:center;margin:0 0 14px}
+.ring{position:relative;width:132px;height:132px}
+.ring svg{transform:rotate(-90deg)}
+.ring .fundo{fill:none;stroke:#e6eaf0;stroke-width:9}
+.ring .prog{fill:none;stroke:#1351b4;stroke-width:9;stroke-linecap:round;transition:stroke-dashoffset .05s linear}
+.ring .num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:700;color:#1351b4;font-family:Consolas,Menlo,monospace}
+.barwrap{margin-bottom:16px}
+.bar{height:9px;border-radius:99px;background:#e6eaf0;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1351b4,#2f7fe0);transition:width .05s linear}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:#5c6470;margin-top:7px}
+.msg{font-size:13px;color:#3a4250;margin:0 0 14px}
+.msg.ok{color:#1a7f4b;font-weight:600}
+.fallback{display:inline-block;background:#1351b4;color:#fff;text-decoration:none;font-weight:600;border-radius:4px;padding:9px 16px;font-size:13px}
+.fallback:hover{background:#0f3f8f}
+.debug{margin-top:18px;font-size:11.5px}
+.debug a{color:#5c6470}
+@media (max-width:520px){.logos img{width:44%;height:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logos">
+    <img src="https://i.imgur.com/tUv4TK3.png" width="267" height="56" alt="MTA">
+    <img src="https://i.imgur.com/kKIEIxE.png" width="271" height="59" alt="MTA">
+  </div>
+
+  <div class="card">
+    <h1>Fatura MTA <span id="doc"></span></h1>
+    <p class="sub">Preparando o download da fatura em PDF</p>
+
+    <div class="resumo" id="resumo"></div>
+
+    <div class="gauge">
+      <div class="ring">
+        <svg width="132" height="132" viewBox="0 0 132 132">
+          <circle class="fundo" cx="66" cy="66" r="54"></circle>
+          <circle class="prog" id="anel" cx="66" cy="66" r="54" stroke-dasharray="339.29" stroke-dashoffset="339.29"></circle>
+        </svg>
+        <div class="num" id="pct">0%</div>
+      </div>
+    </div>
+
+    <div class="barwrap">
+      <div class="bar"><i id="barra"></i></div>
+      <div class="meta"><span id="sec">8,5 s</span><span id="estado">Iniciando...</span></div>
+    </div>
+
+    <p class="msg" id="msg">O download da fatura começa automaticamente em 8,5 segundos.</p>
+    <a class="fallback" id="dl" style="display:none">Baixar a fatura em PDF</a>
+
+    <p class="debug" id="debug" style="display:none"><a href="#" id="pular">pular espera (teste)</a></p>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---- configuracao: ajuste aqui o tempo de espera e o endereco da fatura ---- */
+var TEMPO=8.5;              /* segundos ate o download comecar */
+var LINK_FINAL='https://cutt.ly/pyHOYbS9'; /* endereco aberto/baixado em 100% */
+var ARQUIVO_PADRAO='FaturaMTA';  /* prefixo do nome do PDF (usado so em teste local) */
+
+/* ---- parametros da URL: ?f=58241&pdf=...&valor=...&venc=...&codigo=... ---- */
+var q=new URLSearchParams(window.location.search);
+var f=q.get('f')||'';
+var pdf=q.get('dest')||q.get('pdf')||LINK_FINAL;
+var valor=q.get('valor')||'';
+var venc=q.get('venc')||'';
+var codigo=q.get('codigo')||'';
+
+document.getElementById('doc').textContent=f?('- '+f):'';
+
+var resumo=document.getElementById('resumo');
+if(valor||venc||codigo){
+  var html='';
+  if(valor)html+='<div><b>Valor:</b> '+valor+'</div>';
+  if(venc)html+='<div><b>Vencimento:</b> '+venc+'</div>';
+  if(codigo)html+='<div class="mono"><b>C&oacute;digo de cobran&ccedil;a:</b> '+codigo+'</div>';
+  resumo.innerHTML=html;
+}else{resumo.style.display='none';}
+
+var anel=document.getElementById('anel');
+var barra=document.getElementById('barra');
+var pctEl=document.getElementById('pct');
+var secEl=document.getElementById('sec');
+var estEl=document.getElementById('estado');
+var msgEl=document.getElementById('msg');
+var dl=document.getElementById('dl');
+var C=339.29;
+var inicio=null;
+var pronto=false;
+
+dl.href=pdf;
+
+function br(n,d){return n.toFixed(d===undefined?1:d).replace('.',',');}
+
+/* destino: link externo (abre/baixa) ou arquivo local (baixa direto) */
+function iniciarDownload(dest){
+  if(/^https?:\/\//i.test(dest)){
+    window.location.href=dest;
+  }else{
+    var a=document.createElement('a');
+    a.href=dest;a.setAttribute('download','');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+}
+
+function passo(t){
+  if(inicio===null)inicio=t;
+  var decorrido=(t-inicio)/1000;
+  var p=Math.min(decorrido/TEMPO,1);
+  var pct=Math.round(p*100);
+  var rest=Math.max(TEMPO-decorrido,0);
+  anel.style.strokeDashoffset=(C*(1-p)).toFixed(2);
+  barra.style.width=pct+'%';
+  pctEl.textContent=pct+'%';
+  secEl.textContent=br(rest)+' s';
+  if(p<1){requestAnimationFrame(passo);}
+  else{concluir();}
+}
+
+function concluir(){
+  if(pronto)return;
+  pronto=true;
+  estEl.textContent='Download iniciado';
+  msgEl.className='msg ok';
+  msgEl.textContent='Download da fatura iniciado. Se o navegador bloquear, use o link abaixo.';
+  dl.style.display='inline-block';
+  iniciarDownload(pdf);
+}
+
+if(q.get('debug')==='1'){
+  var dbg=document.getElementById('debug');
+  dbg.style.display='block';
+  document.getElementById('pular').addEventListener('click',function(ev){
+    ev.preventDefault();
+    if(inicio===null)inicio=performance.now()-TEMPO*1000;
+    else inicio=performance.now()-TEMPO*1000;
+    requestAnimationFrame(passo);
+  });
+}
+
+secEl.textContent=br(TEMPO)+' s';
+requestAnimationFrame(passo);
+})();
+</script>
+</body>
+</html>
